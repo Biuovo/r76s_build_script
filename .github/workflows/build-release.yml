@@ -1,12 +1,12 @@
-name: Build R76S OpenWrt
+name: Build R76S OpenWrt (6.18)
 
 on:
   workflow_dispatch:
     inputs:
-      openwrt_ref:
-        description: 'OpenWrt 官方 tag（默认 v25.12.7 正式版，Linux 6.12）'
+      src_branch:
+        description: 'ImmortalWrt 源码分支（默认 master 为 Linux 6.18 LTS）'
         required: true
-        default: 'v25.12.7'
+        default: 'master'
         type: string
       lan_addr:
         description: '默认 LAN IP 地址'
@@ -34,7 +34,7 @@ permissions:
 
 jobs:
   build:
-    name: NanoPi R76S
+    name: NanoPi R76S (Linux 6.18)
     runs-on: ubuntu-24.04
     timeout-minutes: 360
 
@@ -53,13 +53,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: r76s-openwrt-${{ github.event.inputs.openwrt_ref }}-ccache
+          key: r76s-6.18-${{ github.event.inputs.src_branch }}-ccache
           restore-keys: |
-            r76s-openwrt-${{ github.event.inputs.openwrt_ref }}-ccache
+            r76s-6.18-${{ github.event.inputs.src_branch }}-ccache
 
-      - name: Compile NanoPi R76S firmware
+      - name: Compile NanoPi R76S firmware (Linux 6.18)
         env:
-          OPENWRT_REF: ${{ github.event.inputs.openwrt_ref }}
+          SRC_BRANCH: ${{ github.event.inputs.src_branch }}
           LAN_IP: ${{ github.event.inputs.lan_addr }}
           ROOT_PASS: ${{ github.event.inputs.root_password }}
           USE_CCACHE: ${{ github.event.inputs.ccache }}
@@ -75,35 +75,25 @@ jobs:
             build-essential flex bison g++ gawk gettext git libncurses-dev libssl-dev \
             python3 python3-pip python3-ply python3-docutils python3-pyelftools python3-setuptools python3-dev \
             rsync unzip zlib1g-dev file wget curl subversion patch libelf-dev libtool autopoint \
-            autoconf automake ccache swig jq libpython3-dev ca-certificates udev time bash-completion \
-            libgmp-dev libmpfr-dev libmpc-dev texinfo help2man which xz-utils zstd cpio libfuse-dev
+            autoconf automake ccache swig jq libpython3-dev ca-certificates udev time \
+            libgmp-dev libmpfr-dev libmpc-dev texinfo help2man which xz-utils zstd cpio
 
-          echo "==> 克隆官方 OpenWrt ${OPENWRT_REF}"
+          echo "==> 克隆 ImmortalWrt 公开源码分支 ${SRC_BRANCH}（原生 Linux 6.18 LTS）"
           cd "$GITHUB_WORKSPACE"
-          rm -rf openwrt-src
-          git clone --depth 1 --branch "$OPENWRT_REF" https://github.com/openwrt/openwrt.git openwrt-src
-          cd openwrt-src
+          rm -rf immortalwrt-src
+          git clone --depth 1 --branch "$SRC_BRANCH" https://github.com/ImmortalWrt/immortalwrt.git immortalwrt-src
+          cd immortalwrt-src
 
-          echo "==> 应用本地 Fullcone NAT 补丁（fw4 / libnftnl / nftables）"
-          PATCH_SRC="$GITHUB_WORKSPACE/openwrt/patch/firewall4"
-          mkdir -p package/network/config/firewall4/patches
-          mkdir -p package/libs/libnftnl/patches
-          mkdir -p package/network/utils/nftables/patches
+          echo "==> 确认目标内核版本为 6.18"
+          grep "KERNEL_PATCHVER" target/linux/rockchip/Makefile
 
-          # 使用 9xx 前缀避免覆盖官方已有补丁
-          cp "$PATCH_SRC/firewall4_patches/999-01-firewall4-add-fullcone-support.patch" package/network/config/firewall4/patches/900-firewall4-add-fullcone.patch
-          cp "$PATCH_SRC/firewall4_patches/001-fix-fw4-flow-offload.patch" package/network/config/firewall4/patches/901-firewall4-fix-flow-offload.patch
-          cp "$PATCH_SRC/libnftnl/0001-libnftnl-add-fullcone-expression-support.patch" package/libs/libnftnl/patches/900-libnftnl-add-fullcone.patch
-          cp "$PATCH_SRC/nftables/0001-nftables-add-fullcone-expression-support.patch" package/network/utils/nftables/patches/900-nftables-add-fullcone.patch
-
-          echo "==> 拉取公开第三方包（全部 GitHub 公开仓库，免密码）"
-          git clone --depth 1 https://github.com/sbwml/nft-fullcone.git package/nft-fullcone
+          echo "==> 拉取公开第三方包（Nikki 与 mihomo-meta，全部 GitHub 公开仓库，免密码）"
           git clone --depth 1 https://github.com/nikkinikki-org/OpenWrt-nikki.git /tmp/openwrt-nikki
           cp -r /tmp/openwrt-nikki/nikki package/nikki
           cp -r /tmp/openwrt-nikki/luci-app-nikki package/luci-app-nikki
           cp -r /tmp/openwrt-nikki/mihomo-meta package/mihomo-meta
 
-          echo "==> 更新并安装官方 feeds（锁定官方 tag 对应版本）"
+          echo "==> 更新并安装 ImmortalWrt 官方公开 feeds"
           ./scripts/feeds update -a || ./scripts/feeds update -a
           ./scripts/feeds install -a
 
@@ -114,26 +104,15 @@ jobs:
             sed -i "s|^root:[^:]*:|root:${HASH}:|" package/base-files/files/etc/shadow
           fi
 
-          echo "==> 开启默认全局 Fullcone 总开关（defaults.fullcone 0 -> 1，保留官方原生防火墙默认规则）"
-          sed -i 's/^+\toption fullcone\t\t0/+\toption fullcone\t\t1/' package/network/config/firewall4/patches/900-firewall4-add-fullcone.patch
-          grep -q $'+\toption fullcone\t\t1' package/network/config/firewall4/patches/900-firewall4-add-fullcone.patch
-
-          echo "==> 修改 LuCI 防火墙界面：在 NAT 开关下加入 Full Cone NAT 复选框（绑定 fullcone4 字段）"
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("feeds/luci/applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js")
-          t = p.read_text(encoding="utf-8")
-          anchor = "\t\to = s.taboption('general', form.Flag, 'mtu_fix', _('MSS clamping'));"
-          inject = (
-              "\t\to = s.taboption('general', form.Flag, 'fullcone4', _('Full Cone NAT'), _('Enable IPv4 Full Cone NAT (nft-fullcone) for this zone.'));\n"
-              "\t\to.default = '1';\n\n"
-          )
-          if anchor not in t:
-              raise SystemExit("未在 zones.js 中找到 mtu_fix 插入点，中止编译以避免界面异常")
-          if "'fullcone4'" not in t:
-              p.write_text(t.replace(anchor, inject + anchor, 1), encoding="utf-8", newline="\n")
-              print("zones.js Full Cone NAT 开关插入成功")
-          PY
+          echo "==> 默认开启 WAN IPv4 Fullcone NAT（首次开机 uci-defaults 自动生效）"
+          mkdir -p files/etc/uci-defaults
+          cat > files/etc/uci-defaults/99-fullcone-default <<'EOF'
+          #!/bin/sh
+          uci set firewall.wan.fullcone='1'
+          uci commit firewall
+          exit 0
+          EOF
+          chmod 755 files/etc/uci-defaults/99-fullcone-default
 
           echo "==> 生成基础 .config"
           cat > .config <<EOF
@@ -153,16 +132,13 @@ jobs:
           make defconfig
 
           echo "==> 添加插件与常用 kmod 配置"
-          # 核心必装包（缺任何一个都会报错终止，防止漏插件）
           REQUIRED_PKGS="luci luci-app-firewall kmod-nft-fullcone luci-app-nikki nikki mihomo-meta luci-app-dockerman dockerd frpc luci-app-frpc"
-          # 可选常用包与依赖 kmod（存在则自动启用，不存在自动跳过）
-          OPTIONAL_PKGS="luci-i18n-base-zh-cn luci-i18n-firewall-zh-cn luci-i18n-nikki-zh-cn luci-i18n-dockerman-zh-cn luci-i18n-frpc-zh-cn bash curl wget-ssl ca-bundle ca-certificates ip-full kmod-inet-diag kmod-nft-socket kmod-nft-tproxy kmod-tun kmod-dummy kmod-nft-nat kmod-wireguard kmod-veth kmod-br-netfilter kmod-usb-storage kmod-usb-storage-uas kmod-fs-ext4 kmod-fs-exfat kmod-fs-ntfs3 kmod-fs-vfat tcpdump htop"
+          OPTIONAL_PKGS="nftables-json luci-i18n-base-zh-cn luci-i18n-firewall-zh-cn luci-i18n-nikki-zh-cn luci-i18n-dockerman-zh-cn luci-i18n-frpc-zh-cn bash curl wget-ssl ca-bundle ca-certificates ip-full kmod-inet-diag kmod-nft-socket kmod-nft-tproxy kmod-tun kmod-dummy kmod-nft-nat kmod-wireguard kmod-veth kmod-br-netfilter kmod-usb-storage kmod-usb-storage-uas kmod-fs-ext4 kmod-fs-exfat kmod-fs-ntfs3 kmod-fs-vfat tcpdump htop"
 
           for pkg in $REQUIRED_PKGS $OPTIONAL_PKGS ${EXTRA_PACKAGES:-}; do
             echo "CONFIG_PACKAGE_${pkg}=y" >> .config
           done
 
-          # 防止 CONFIG_ALL_KMODS 意外开启导致固件臃肿编译缓慢
           sed -i '/^CONFIG_ALL_KMODS/d; /^CONFIG_ALL_NONSHARED/d' .config
           make defconfig
 
@@ -181,14 +157,14 @@ jobs:
             exit 1
           fi
 
-          echo "==> 开始编译（首次无缓存约需较长时间，开启 ccache 后二次编译更快）"
+          echo "==> 开始编译（Linux 6.18 LTS，首次约 1-2 小时，开启 ccache 后二次编译更快）"
           make -j"$(nproc)" || make -j1 V=s
 
           echo "==> 收集固件产物"
           cd "$GITHUB_WORKSPACE"
           rm -rf firmware-out
           mkdir -p firmware-out
-          BIN_DIR="openwrt-src/bin/targets/rockchip/armv8"
+          BIN_DIR="immortalwrt-src/bin/targets/rockchip/armv8"
           ls -lh "$BIN_DIR"
           cp -v "$BIN_DIR"/*nanopi-r76s*.img.gz firmware-out/ || true
           cp -v "$BIN_DIR"/*.manifest firmware-out/ || true
@@ -203,12 +179,12 @@ jobs:
       - name: Upload firmware to artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: nanopi-r76s-openwrt-${{ github.event.inputs.openwrt_ref }}
+          name: nanopi-r76s-linux6.18-${{ github.event.inputs.src_branch }}
           path: firmware-out/
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="r76s-${{ github.event.inputs.openwrt_ref }}-$(date +%Y%m%d-%H%M)"
-          gh release create "$TAG" firmware-out/* --title "$TAG" --notes "NanoPi R76S 固件 | OpenWrt ${{ github.event.inputs.openwrt_ref }} (Linux 6.12) | 内置 Fullcone NAT、Nikki、frpc、Docker。刷机后默认 LAN: ${{ github.event.inputs.lan_addr }}"
+          TAG="r76s-linux6.18-$(date +%Y%m%d-%H%M)"
+          gh release create "$TAG" firmware-out/* --title "$TAG" --notes "NanoPi R76S 固件 | ImmortalWrt ${{ github.event.inputs.src_branch }} (Linux 6.18 LTS) | 内置 Fullcone NAT、Nikki、frpc、Docker。默认 LAN: ${{ github.event.inputs.lan_addr }}"
