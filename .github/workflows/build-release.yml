@@ -53,9 +53,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: r76s-openwrt-${ github.event.inputs.openwrt_ref }-ccache
+          key: r76s-openwrt-${{ github.event.inputs.openwrt_ref }}-ccache
           restore-keys: |
-            r76s-openwrt-${ github.event.inputs.openwrt_ref }-ccache
+            r76s-openwrt-${{ github.event.inputs.openwrt_ref }}-ccache
 
       - name: Compile NanoPi R76S firmware
         env:
@@ -210,5 +210,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="r76s-${ github.event.inputs.openwrt_ref }-$(date +%Y%m%d-%H%M)"
-          gh release create "$TAG" firmware-out/* --title "$TAG" --notes "NanoPi R76S 固件 | OpenWrt ${ github.event.inputs.openwrt_ref } (Linux 6.12) | 内置 Fullcone NAT、Nikki、frpc、Docker。刷机后默认 LAN: ${ github.event.inputs.lan_addr }"
+          TAG="r76s-${{ github.event.inputs.openwrt_ref }}-$(date +%Y%m%d-%H%M)"
+          gh release create "$TAG" firmware-out/* --title "$TAG" --notes "NanoPi R76S 固件 | OpenWrt ${{ github.event.inputs.openwrt_ref }} (Linux 6.12) | 内置 Fullcone NAT、Nikki、frpc、Docker。刷机后默认 LAN: ${{ github.event.inputs.lan_addr }}"
