@@ -1,7 +1,7 @@
 # NanoPi R4S/R5S/R5C/R76S & X86_64 OpenWrt 简易构建脚本存档
 
 ### 无授权 R76S 云编译（推荐直接用这条）
-ImmortalWrt `master`（Linux 6.18 LTS，无需账号密码），内置 Fullcone NAT、Nikki、frpc、Docker。直接在 **Actions → Build R76S OpenWrt (6.18) → Run workflow** 运行即可（默认 LAN `192.168.100.1`），原旧的授权工作流已替换为这条。
+ImmortalWrt `master`（Linux 6.18 LTS，无需账号密码），内置 Fullcone NAT、BBRv3、Nikki、frpc、Docker，加入 SBWML 公开的 R76S 网络调优。直接在 **Actions → Build R76S OpenWrt (6.18) → Run workflow** 运行即可（默认 LAN `192.168.100.1`），原旧的授权工作流已替换为这条。
 
 ### 存档来自：https://init2.cooluc.com
 
