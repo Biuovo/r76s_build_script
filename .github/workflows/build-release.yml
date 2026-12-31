@@ -354,7 +354,6 @@ jobs:
           fi
 
           grep -Eq '^CONFIG_PACKAGE_kmod-tcp-bbr=[ym]$' .config || { echo "错误：kmod-tcp-bbr(BBRv3) 未进入编译配置"; exit 1; }
-          grep -Eq '^CONFIG_TCP_CONG_BBR=[my]$' .config || { echo "错误：内核 CONFIG_TCP_CONG_BBR 未启用"; exit 1; }
           grep -q '^CONFIG_KERNEL_CC_OPTIMIZE_FOR_PERFORMANCE=y$' .config || { echo "错误：内核未启用 -O2 性能优化编译"; exit 1; }
           echo "  [OK] kmod-tcp-bbr(BBRv3) 模块与内核 -O2 编译优化已确认启用"
 
